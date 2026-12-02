@@ -1,0 +1,62 @@
+// Pasang dari menu Extensions > Apps Script di spreadsheet tujuan.
+const RESPONSE_TAB = 'CPQ_Responses';
+const IDENTITY_TAB = 'CPQ_Pairing';
+const answerHeaders = ['submission_id', 'waktu_terima', 'versi_persetujuan',
+  ...Array.from({length: 11}, (_, i) => 'CPQ_' + String(i + 1).padStart(2, '0'))];
+const identityHeaders = ['submission_id','nama_responden','nama_pasangan','etnis_responden','etnis_pasangan'];
+
+function setupCPQ() {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  if (!book) throw new Error('Buka Apps Script dari spreadsheet tujuan.');
+  ensureTab(book, RESPONSE_TAB, answerHeaders);
+  ensureTab(book, IDENTITY_TAB, identityHeaders);
+  PropertiesService.getScriptProperties().setProperty('CPQ_BOOK_ID', book.getId());
+}
+
+function ensureTab(book, name, headers) {
+  const sheet = book.getSheetByName(name) || book.insertSheet(name);
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(headers);
+    sheet.setFrozenRows(1);
+  } else if (JSON.stringify(sheet.getRange(1,1,1,headers.length).getValues()[0]) !== JSON.stringify(headers)) {
+    throw new Error('Judul kolom pada tab ' + name + ' berbeda. Periksa sebelum melanjutkan.');
+  }
+  return sheet;
+}
+
+function hasId(sheet, id) {
+  const n = sheet.getLastRow()-1;
+  return n > 0 && sheet.getRange(2,1,n,1).createTextFinder(id).matchEntireCell(true).findNext() !== null;
+}
+
+function safeText(s) {
+  if (typeof s !== 'string' || !s.trim() || s.length > 120 || /[\u0000-\u001f]/.test(s)) throw Error('Isian identitas tidak lengkap.');
+  const value = s.trim();
+  return /^[=+@'-]/.test(value) ? "'" + value : value;
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    const raw = e.parameter.payload;
+    if (!raw || raw.length > 5000) throw Error('Isian tidak valid.');
+    const p = JSON.parse(raw);
+    if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(p.id) ||
+        p.consent !== true || p.version !== 'CPQ-ID-1' ||
+        !Array.isArray(p.answers) || p.answers.length !== 11 ||
+        !p.answers.every(n => Number.isInteger(n) && n >= 1 && n <= 9)) throw Error('Isian tidak valid.');
+    const identity = ['self','partner','ethnicity','partnerEthnicity'].map(k => safeText(p.profile[k]));
+    const book = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('CPQ_BOOK_ID'));
+    lock.waitLock(15000);
+    const responses = ensureTab(book, RESPONSE_TAB, answerHeaders);
+    const names = ensureTab(book, IDENTITY_TAB, identityHeaders);
+    if (!hasId(names,p.id)) names.appendRow([p.id, ...identity]);
+    if (!hasId(responses,p.id)) responses.appendRow([p.id,new Date(),p.version,...p.answers]);
+    SpreadsheetApp.flush();
+    return HtmlService.createHtmlOutput('<html lang="id"><meta name="viewport" content="width=device-width, initial-scale=1"><main style="font:18px/1.6 system-ui;max-width:34em;margin:10vh auto;padding:1em"><h1>Terima kasih.</h1><p>Jawaban Anda sudah tersimpan. Anda dapat menutup halaman ini.</p></main></html>');
+  } catch (err) {
+    return HtmlService.createHtmlOutput('<html lang="id"><meta name="viewport" content="width=device-width, initial-scale=1"><main style="font:18px/1.6 system-ui;padding:2em"><h1>Pengiriman belum terkonfirmasi.</h1><p>Kembali ke tab survei dan coba kirim lagi.</p></main></html>');
+  } finally {
+    if (lock.hasLock()) lock.releaseLock();
+  }
+}

@@ -1,0 +1,63 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Menyambungkan survei CPQ-SF ke Google Sheets</title><style>body{background:#faf7fa;color:#373045;font:17px/1.65 system-ui;max-width:740px;margin:auto;padding:28px}h1{font:38px Georgia;color:#494362}li{margin-bottom:12px}textarea{width:100%;height:230px;font:14px monospace}button{padding:10px 20px;border:0;border-radius:18px;background:#524768;color:white;font-size:16px}</style><h1>Penyimpanan respons CPQ-SF</h1><ol><li>Buka spreadsheet tujuan menggunakan akun pemilik. Atur akses umum spreadsheet ke <b>Dibatasi</b>. Siapa pun yang dapat membaca spreadsheet ini juga dapat membaca tab identitas.</li><li>Pilih <b>Ekstensi → Apps Script</b>. Salin kode di bawah ke file skrip baru pada proyek kosong, lalu simpan.</li><li>Pilih fungsi <b>setupCPQ</b>, klik <b>Jalankan</b>, lalu setujui izin. Pastikan muncul tab <b>CPQ_Responses</b> (ID, waktu, versi persetujuan, CPQ_01–CPQ_11) dan <b>CPQ_Pairing</b> (ID, nama dan etnis kedua pasangan). Satu respons mewakili satu orang.</li><li>Pilih <b>Deploy → New deployment → Web app</b>. Pilih <b>Execute as: Me</b> dan <b>Who has access: Anyone</b> jika peserta akan mengisi tanpa akun Google. Pengaturan ini hanya untuk aplikasi penerima jawaban. Jika opsi tersebut tidak tersedia pada akun kampus, tanyakan kebijakan akses kepada administrator.</li><li>Salin <b>Web app URL</b> yang berakhir <b>/exec</b> dan kirim ke pembuat situs untuk mengaktifkan koneksi. Sesudah tersambung, lakukan satu uji dengan nama rekaan. Periksa apakah kedua tab memiliki ID yang sama dan kesebelas nilai sesuai sebelum mengundang peserta.</li></ol><p><button id="copy">Salin kode Apps Script</button> <span id="status" role="status"></span></p><textarea id="code" readonly aria-label="Kode Apps Script">// Pasang dari menu Extensions &gt; Apps Script di spreadsheet tujuan.
+const RESPONSE_TAB = &#x27;CPQ_Responses&#x27;;
+const IDENTITY_TAB = &#x27;CPQ_Pairing&#x27;;
+const answerHeaders = [&#x27;submission_id&#x27;, &#x27;waktu_terima&#x27;, &#x27;versi_persetujuan&#x27;,
+  ...Array.from({length: 11}, (_, i) =&gt; &#x27;CPQ_&#x27; + String(i + 1).padStart(2, &#x27;0&#x27;))];
+const identityHeaders = [&#x27;submission_id&#x27;,&#x27;nama_responden&#x27;,&#x27;nama_pasangan&#x27;,&#x27;etnis_responden&#x27;,&#x27;etnis_pasangan&#x27;];
+
+function setupCPQ() {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  if (!book) throw new Error(&#x27;Buka Apps Script dari spreadsheet tujuan.&#x27;);
+  ensureTab(book, RESPONSE_TAB, answerHeaders);
+  ensureTab(book, IDENTITY_TAB, identityHeaders);
+  PropertiesService.getScriptProperties().setProperty(&#x27;CPQ_BOOK_ID&#x27;, book.getId());
+}
+
+function ensureTab(book, name, headers) {
+  const sheet = book.getSheetByName(name) || book.insertSheet(name);
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(headers);
+    sheet.setFrozenRows(1);
+  } else if (JSON.stringify(sheet.getRange(1,1,1,headers.length).getValues()[0]) !== JSON.stringify(headers)) {
+    throw new Error(&#x27;Judul kolom pada tab &#x27; + name + &#x27; berbeda. Periksa sebelum melanjutkan.&#x27;);
+  }
+  return sheet;
+}
+
+function hasId(sheet, id) {
+  const n = sheet.getLastRow()-1;
+  return n &gt; 0 &amp;&amp; sheet.getRange(2,1,n,1).createTextFinder(id).matchEntireCell(true).findNext() !== null;
+}
+
+function safeText(s) {
+  if (typeof s !== &#x27;string&#x27; || !s.trim() || s.length &gt; 120 || /[\u0000-\u001f]/.test(s)) throw Error(&#x27;Isian identitas tidak lengkap.&#x27;);
+  const value = s.trim();
+  return /^[=+@&#x27;-]/.test(value) ? &quot;&#x27;&quot; + value : value;
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    const raw = e.parameter.payload;
+    if (!raw || raw.length &gt; 5000) throw Error(&#x27;Isian tidak valid.&#x27;);
+    const p = JSON.parse(raw);
+    if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(p.id) ||
+        p.consent !== true || p.version !== &#x27;CPQ-ID-1&#x27; ||
+        !Array.isArray(p.answers) || p.answers.length !== 11 ||
+        !p.answers.every(n =&gt; Number.isInteger(n) &amp;&amp; n &gt;= 1 &amp;&amp; n &lt;= 9)) throw Error(&#x27;Isian tidak valid.&#x27;);
+    const identity = [&#x27;self&#x27;,&#x27;partner&#x27;,&#x27;ethnicity&#x27;,&#x27;partnerEthnicity&#x27;].map(k =&gt; safeText(p.profile[k]));
+    const book = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty(&#x27;CPQ_BOOK_ID&#x27;));
+    lock.waitLock(15000);
+    const responses = ensureTab(book, RESPONSE_TAB, answerHeaders);
+    const names = ensureTab(book, IDENTITY_TAB, identityHeaders);
+    if (!hasId(names,p.id)) names.appendRow([p.id, ...identity]);
+    if (!hasId(responses,p.id)) responses.appendRow([p.id,new Date(),p.version,...p.answers]);
+    SpreadsheetApp.flush();
+    return HtmlService.createHtmlOutput(&#x27;&lt;html lang=&quot;id&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;&lt;main style=&quot;font:18px/1.6 system-ui;max-width:34em;margin:10vh auto;padding:1em&quot;&gt;&lt;h1&gt;Terima kasih.&lt;/h1&gt;&lt;p&gt;Jawaban Anda sudah tersimpan. Anda dapat menutup halaman ini.&lt;/p&gt;&lt;/main&gt;&lt;/html&gt;&#x27;);
+  } catch (err) {
+    return HtmlService.createHtmlOutput(&#x27;&lt;html lang=&quot;id&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;&lt;main style=&quot;font:18px/1.6 system-ui;padding:2em&quot;&gt;&lt;h1&gt;Pengiriman belum terkonfirmasi.&lt;/h1&gt;&lt;p&gt;Kembali ke tab survei dan coba kirim lagi.&lt;/p&gt;&lt;/main&gt;&lt;/html&gt;&#x27;);
+  } finally {
+    if (lock.hasLock()) lock.releaseLock();
+  }
+}
+</textarea><script>document.querySelector('#copy').onclick=async()=>{const box=document.querySelector('#code');try{await navigator.clipboard.writeText(box.value);document.querySelector('#status').textContent='Kode tersalin.'}catch{box.select();document.querySelector('#status').textContent='Salin teks yang terpilih.'}}</script></html>

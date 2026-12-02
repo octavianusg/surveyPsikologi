@@ -1,0 +1,82 @@
+/* The controls pick up real pigment and paper from the current spread. */
+body {
+  --art-print: url("chapter1.webp");
+  --ink: #593d56;
+  --deep: #69445e;
+  --tint: #eee1e7;
+  --edge: #977c90;
+  --brush: 32% 62%;
+}
+body[data-chapter="2"] {
+  --art-print: url("chapter2.webp");
+  --ink: #393f61;
+  --deep: #475477;
+  --tint: #e2e7f2;
+  --edge: #7c859f;
+  --brush: 66% 32%;
+}
+body[data-chapter="3"] {
+  --art-print: url("chapter3.webp");
+  --ink: #3e503f;
+  --deep: #4b604e;
+  --tint: #e4eade;
+  --edge: #81917e;
+  --brush: 26% 80%;
+}
+.survey-next, .survey-back, .entry button, .sound button,
+.survey-scale label span, .survey-choices label, .survey-edit button {
+  min-height:44px;
+  touch-action:manipulation;
+  transition:background-color .18s,box-shadow .18s,transform .18s;
+}
+.survey-next, .survey-back, .entry button, .sound button {
+  border-radius:51% 46% 48% 44% / 29% 39% 32% 41%;
+}
+.survey-next, .survey-scale input:checked + span {
+  color:#fffaf5;
+  background:linear-gradient(106deg,color-mix(in srgb,var(--deep) 97%,transparent),color-mix(in srgb,var(--deep) 87%,transparent)),var(--art-print) var(--brush)/310% auto;
+  border:1px solid var(--deep);
+  box-shadow:inset 0 1px 2px #fff2,0 2px 5px #38233817;
+}
+.survey-next:disabled {opacity:.5;box-shadow:none}
+.survey-back, .survey-edit button, .survey-choices label, .survey-scale label span, .sound button {
+  color:var(--ink);
+  background:linear-gradient(115deg,color-mix(in srgb,var(--tint) 87%,transparent),#fff8f1c9),var(--art-print) var(--brush)/260% auto;
+  border:1px solid var(--edge);
+}
+.survey-choices label, .survey-scale label span, .survey-edit button {
+  border-radius:13px 17px 12px 16px / 16px 11px 16px 12px;
+}
+.survey-choices label:has(input:checked) {border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.survey-scale input:checked + span {font-weight:700;box-shadow:inset 0 0 0 2px #ffffff8c}
+.survey-sheet input,.sound input {accent-color:var(--deep)}
+.entry button:first-child {
+  background:linear-gradient(120deg,#fff2e8eb,#eedce5d9),url("dawn.webp") 58% 35%/220%;
+  color:#4b364b;border:1px solid #f9dfe4bd;
+}
+.entry button:last-child,.welcome .sound button {
+  background:linear-gradient(120deg,#463248df,#544052db),url("dawn.webp") 45% 64%/230%;
+  color:#fff8f1;border:1px solid #f6e0e1a8;
+}
+.sound button[aria-pressed="true"] {box-shadow:inset 0 0 0 1px currentColor}
+.survey-sheet button:focus-visible,.survey-scale input:focus-visible + span,.sound button:focus-visible,.entry button:focus-visible {outline:3px solid var(--ink);outline-offset:3px;box-shadow:0 0 0 3px white}
+@media(hover:hover){
+  button:not(:disabled):hover,.survey-scale label:hover span,.survey-choices label:hover {box-shadow:0 2px 7px #47364a30,inset 0 0 0 1px currentColor}
+}
+@media(prefers-reduced-motion:no-preference){
+  button:not(:disabled):active,.survey-scale label:active span,.survey-choices label:active {transform:translateY(1px)}
+}
+@media(prefers-reduced-motion:reduce){
+  button,.survey-scale label span,.survey-choices label {transition:none}
+}
+@media(forced-colors:active){
+  .survey-scale input:checked + span,.survey-choices label:has(input:checked){outline:3px solid Highlight}
+}
+/* A single entry and quiet, clearly visible navigation on every spread. */
+.entry #enter-sound,.confirmed .survey-next{color:#423247;border:1px solid #f6e7d6;background:#fff6e7;border-radius:100px;box-shadow:0 3px 16px #32233a22}
+.entry #enter-sound{padding:.85rem 1.8rem}
+.survey-next,.survey-back,.sound button{border-radius:100px}
+.survey-next{color:#fffaf5;border-color:#513b61;background:#513b61}
+.survey-back{color:#49364e;background:#fffaf3b8;border-color:#86718c}
+.survey-choices label,.survey-scale label span,.survey-edit button{color:#483950;background:#fffbf2c9;border:1px solid #88788a;border-radius:8px}
+.survey-scale input:checked+span{color:#fffaf5;background:#513b61;border-color:#513b61}
