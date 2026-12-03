@@ -3,6 +3,7 @@ window.cpqCollector = {
   async send(id, answers, profile, consent) {
     const response = await fetch('/api/submit', {
       method: 'POST',
+      keepalive: true,
       headers: {'Content-Type':'application/json'},
       body: JSON.stringify({id, answers, profile, consent, version:'CPQ-ID-1'})
     });

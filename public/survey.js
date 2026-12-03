@@ -135,28 +135,33 @@
     });
   }
   function confirmSubmit() {
-    frame('Konfirmasi', 'Apakah anda sudah yakin untuk mengirim semua jawaban anda?', '<p>Setelah dikirim, jawaban anda akan disimpan dan tidak dapat diubah lagi.</p><form>' + actions('Ya, kirim jawaban') + '<p role="status" aria-live="polite" id="send-status"></p></form>', section.art);
-    let sending = false;
-    bind(async form => {
-      if (sending) return;
-      sending = true;
-      const buttons = [...mount().querySelectorAll('button')];
-      buttons.forEach(b => b.disabled = true);
-      const status = form.querySelector('#send-status');
-      status.textContent = 'Sedang menyimpan jawaban anda…';
-      try {
-        await window.cpqCollector.send(state.id, state.answers, state.profile, state.consent);
-      } catch {
-        sending = false;
-        buttons.forEach(b => b.disabled = false);
-        status.textContent = 'Penyimpanan belum terkonfirmasi. Jawaban anda masih ada di sini. Periksa koneksi, lalu pilih Ya, kirim jawaban untuk mencoba lagi.';
-        return;
-      }
+    frame('Konfirmasi', 'Apakah anda sudah yakin untuk mengirim semua jawaban anda?', '<p>Setelah dikirim, jawaban anda akan disimpan dan tidak dapat diubah lagi.</p><form>' + actions('Ya, kirim jawaban') + '</form>', section.art);
+    bind(() => {
+      const payload = { id: state.id, answers: [...state.answers], profile: { ...state.profile }, consent: state.consent };
       document.body.classList.add('confirmed');
-      end('Terima kasih sudah berbagi.', 'Jawaban anda sudah tersimpan. Terima kasih telah meluangkan waktu untuk menceritakan pengalaman anda. Anda dapat menutup halaman ini.');
+      end('Terima kasih sudah berbagi.', 'Terima kasih telah meluangkan waktu untuk menceritakan pengalaman anda.', '<button type="button" class="survey-next" id="survey-retry" hidden>Coba kirim lagi</button>', '<p role="status" aria-live="polite" id="send-status"></p>');
+      const status = mount().querySelector('#send-status');
+      const retry = mount().querySelector('#survey-retry');
+      const send = async () => {
+        if (!status.isConnected) return;
+        retry.hidden = true;
+        retry.disabled = true;
+        status.textContent = 'Sedang menyimpan jawaban anda di latar belakang…';
+        try {
+          await window.cpqCollector.send(payload.id, payload.answers, payload.profile, payload.consent);
+          if (status.isConnected) status.textContent = 'Jawaban anda sudah tersimpan.';
+        } catch {
+          if (!status.isConnected) return;
+          status.textContent = 'Penyimpanan belum terkonfirmasi. Periksa koneksi internet anda, lalu pilih Coba kirim lagi.';
+          retry.hidden = false;
+          retry.disabled = false;
+        }
+      };
+      retry.onclick = send;
+      void send();
     }, () => { state.i = section.questions.length - 1; question() });
   }
-  function end(title, p) { state = fresh(); frame('Penelitian pasangan', title, '<p>' + p + '</p><button class="survey-next" id="survey-home">Kembali ke beranda</button>'); mount().querySelector('#survey-home').onclick = home }
+  function end(title, p, extra = '', after = '') { state = fresh(); frame('Penelitian pasangan', title, '<p>' + p + '</p>' + after + '<div class="survey-actions">' + extra + '<button type="button" class="survey-next" id="survey-home">Kembali ke beranda</button></div>'); mount().querySelector('#survey-home').onclick = home }
   function meetResearcher() {
     state = fresh();
     frame('Perkenalan peneliti', 'Salam kenal, saya Noviani.', '<p>Saya Noviani Sujarwo, mahasiswa Magister Psikologi Unika Atma Jaya. Saat ini saya sedang meneliti pengalaman pasangan suami istri yang berasal dari latar belakang etnis berbeda.</p><p>Saya ingin memahami cara pasangan berkomunikasi ketika menghadapi persoalan dan cara mereka mengkomunikasikannya. Anda dan pasangan akan mengisi survei ini secara terpisah, dari sudut pandang masing-masing.</p><p>Silahkan luangkan sedikit waktu, survei ini akan memakan waktu sekitar <b>5 menit</b>.</p><form>' + actions('Lanjut ke survei', 'Kembali ke beranda') + '</form>');
