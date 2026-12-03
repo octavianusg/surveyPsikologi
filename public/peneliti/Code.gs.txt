@@ -2,7 +2,8 @@
 const RESPONSE_TAB = 'CPQ_Responses';
 const IDENTITY_TAB = 'CPQ_Pairing';
 const answerHeaders = ['submission_id', 'waktu_terima', 'versi_persetujuan',
-  ...Array.from({length: 11}, (_, i) => 'CPQ_' + String(i + 1).padStart(2, '0'))];
+  ...Array.from({length: 11}, (_, i) => 'CPQ_' + String(i + 1).padStart(2, '0')),
+  'jenis_kelamin', 'lama_hubungan_tahun'];
 const identityHeaders = ['submission_id','nama_responden','nama_pasangan','etnis_responden','etnis_pasangan'];
 
 function setupCPQ() {
@@ -18,8 +19,13 @@ function ensureTab(book, name, headers) {
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(headers);
     sheet.setFrozenRows(1);
-  } else if (JSON.stringify(sheet.getRange(1,1,1,headers.length).getValues()[0]) !== JSON.stringify(headers)) {
-    throw new Error('Judul kolom pada tab ' + name + ' berbeda. Periksa sebelum melanjutkan.');
+  } else {
+    // Kolom baru di akhir ditambahkan otomatis; kolom lama harus tetap sama.
+    const current = sheet.getRange(1,1,1,headers.length).getValues()[0];
+    headers.forEach((h, i) => {
+      if (current[i] === '') sheet.getRange(1, i + 1).setValue(h);
+      else if (current[i] !== h) throw new Error('Judul kolom pada tab ' + name + ' berbeda. Periksa sebelum melanjutkan.');
+    });
   }
   return sheet;
 }
@@ -46,12 +52,15 @@ function doPost(e) {
         !Array.isArray(p.answers) || p.answers.length !== 11 ||
         !p.answers.every(n => Number.isInteger(n) && n >= 1 && n <= 9)) throw Error('Isian tidak valid.');
     const identity = ['self','partner','ethnicity','partnerEthnicity'].map(k => safeText(p.profile[k]));
+    const int = (n, min, max) => { if (!Number.isInteger(n) || n < min || n > max) throw Error('Isian tidak valid.'); return n; };
+    if (!['Laki-laki','Perempuan'].includes(p.profile.gender)) throw Error('Isian tidak valid.');
+    const demographics = [p.profile.gender, int(p.profile.relYears,0,80)];
     const book = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('CPQ_BOOK_ID'));
     lock.waitLock(15000);
     const responses = ensureTab(book, RESPONSE_TAB, answerHeaders);
     const names = ensureTab(book, IDENTITY_TAB, identityHeaders);
     if (!hasId(names,p.id)) names.appendRow([p.id, ...identity]);
-    if (!hasId(responses,p.id)) responses.appendRow([p.id,new Date(),p.version,...p.answers]);
+    if (!hasId(responses,p.id)) responses.appendRow([p.id,new Date(),p.version,...p.answers,...demographics]);
     SpreadsheetApp.flush();
     return HtmlService.createHtmlOutput('<html lang="id"><meta name="viewport" content="width=device-width, initial-scale=1"><main style="font:18px/1.6 system-ui;max-width:34em;margin:10vh auto;padding:1em"><h1>Terima kasih.</h1><p>Jawaban Anda sudah tersimpan. Anda dapat menutup halaman ini.</p></main></html>');
   } catch (err) {

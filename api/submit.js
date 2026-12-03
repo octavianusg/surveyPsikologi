@@ -6,7 +6,12 @@ function valid(p) {
   return p && typeof p.id === 'string' && /^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(p.id)
     && p.consent === true && p.version === 'CPQ-ID-1' && Array.isArray(p.answers)
     && p.answers.length === 11 && p.answers.every(n=>Number.isInteger(n) && n>=1 && n<=9)
-    && ['self','partner','ethnicity','partnerEthnicity'].every(k=>typeof p.profile?.[k]==='string' && p.profile[k].trim() && p.profile[k].length<=120);
+    && ['self','partner','ethnicity','partnerEthnicity'].every(k=>typeof p.profile?.[k]==='string' && p.profile[k].trim() && p.profile[k].length<=120)
+    && ['Laki-laki','Perempuan'].includes(p.profile.gender)
+    && int(p.profile.relYears,0,80);
+}
+function int(n,min,max) {
+  return Number.isInteger(n) && n>=min && n<=max;
 }
 async function submit(req) {
   if(req.method!=='POST') return json(405,false);
