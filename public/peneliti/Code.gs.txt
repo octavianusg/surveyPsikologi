@@ -55,13 +55,20 @@ function doPost(e) {
     const int = (n, min, max) => { if (!Number.isInteger(n) || n < min || n > max) throw Error('Isian tidak valid.'); return n; };
     if (!['Laki-laki','Perempuan'].includes(p.profile.gender)) throw Error('Isian tidak valid.');
     const demographics = [p.profile.gender, int(p.profile.relYears,0,80)];
+    const cache = CacheService.getScriptCache();
+    if (cache.get(p.id)) {
+      return HtmlService.createHtmlOutput('<html lang="id"><meta name="viewport" content="width=device-width, initial-scale=1"><main style="font:18px/1.6 system-ui;max-width:34em;margin:10vh auto;padding:1em"><h1>Terima kasih.</h1><p>Jawaban Anda sudah tersimpan. Anda dapat menutup halaman ini.</p></main></html>');
+    }
     const book = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('CPQ_BOOK_ID'));
     lock.waitLock(15000);
-    const responses = ensureTab(book, RESPONSE_TAB, answerHeaders);
-    const names = ensureTab(book, IDENTITY_TAB, identityHeaders);
-    if (!hasId(names,p.id)) names.appendRow([p.id, ...identity]);
-    if (!hasId(responses,p.id)) responses.appendRow([p.id,new Date(),p.version,...p.answers,...demographics]);
-    SpreadsheetApp.flush();
+    const responses = book.getSheetByName(RESPONSE_TAB) || ensureTab(book, RESPONSE_TAB, answerHeaders);
+    const names = book.getSheetByName(IDENTITY_TAB) || ensureTab(book, IDENTITY_TAB, identityHeaders);
+    if (!hasId(responses, p.id)) {
+      names.appendRow([p.id, ...identity]);
+      responses.appendRow([p.id, new Date(), p.version, ...p.answers, ...demographics]);
+      SpreadsheetApp.flush();
+    }
+    cache.put(p.id, '1', 21600);
     return HtmlService.createHtmlOutput('<html lang="id"><meta name="viewport" content="width=device-width, initial-scale=1"><main style="font:18px/1.6 system-ui;max-width:34em;margin:10vh auto;padding:1em"><h1>Terima kasih.</h1><p>Jawaban Anda sudah tersimpan. Anda dapat menutup halaman ini.</p></main></html>');
   } catch (err) {
     return HtmlService.createHtmlOutput('<html lang="id"><meta name="viewport" content="width=device-width, initial-scale=1"><main style="font:18px/1.6 system-ui;padding:2em"><h1>Pengiriman belum terkonfirmasi.</h1><p>Kembali ke tab survei dan coba kirim lagi.</p></main></html>');
