@@ -4,7 +4,15 @@
       'Kedua pasangan sama-sama menghindari pembahasan masalah tersebut.', 'Kedua pasangan sama-sama berusaha mendiskusikan masalah tersebut.', 'Saya berusaha memulai diskusi, sementara pasangan saya berusaha menghindari diskusi tersebut.', 'Pasangan saya berusaha memulai diskusi, sementara saya berusaha menghindari diskusi tersebut.', 'Kedua pasangan saling mengungkapkan perasaan satu sama lain.', 'Kedua pasangan saling menyalahkan, menuduh, atau mengkritik satu sama lain.', 'Kedua pasangan saling mengusulkan kemungkinan solusi dan jalan tengah (kompromi).', 'Saya menekan, mengomel, atau menuntut, sementara pasangan saya menarik diri, terdiam, atau menolak membahas masalah itu lebih lanjut.', 'Pasangan saya menekan, mengomel, atau menuntut, sementara saya menarik diri, terdiam, atau menolak membahas masalah itu lebih lanjut.', 'Saya melontarkan kritik, sementara pasangan saya membela diri.', 'Pasangan saya melontarkan kritik, sementara saya membela diri.']
   };
   let state;
-  const fresh = () => ({ id: crypto.randomUUID(), i: 0, answers: Array(section.questions.length).fill(null), profile: {}, eligible: {}, consent: false });
+  // crypto.randomUUID is missing on older Safari/Android (iOS < 15.4); build a v4 UUID by hand there.
+  const uuid = () => {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  };
+  const fresh = () => ({ id: uuid(), i: 0, answers: Array(section.questions.length).fill(null), profile: {}, eligible: {}, consent: false });
   const mount = () => document.getElementById('main');
   // A single canvas stays mounted throughout the questionnaire. The pigment
   // changes in irregular bands while a slow wave continues across each print.
@@ -52,7 +60,8 @@
       if (!document.hidden) frameId = requestAnimationFrame(paint);
     }
     const refresh = () => paint(performance.now());
-    motion.addEventListener('change', refresh);
+    // Safari < 14 only supports the older addListener API on media queries.
+    if (motion.addEventListener) motion.addEventListener('change', refresh); else motion.addListener(refresh);
     document.addEventListener('visibilitychange', refresh);
     return {
       async show(index) {
@@ -62,7 +71,7 @@
         previous = incoming; incoming = image; begun = performance.now(); refresh();
         if (index < 28) void pigment(index + 1);
       },
-      dispose() { requested = -1; cancelAnimationFrame(frameId); motion.removeEventListener('change', refresh); document.removeEventListener('visibilitychange', refresh); }
+      dispose() { requested = -1; cancelAnimationFrame(frameId); if (motion.removeEventListener) motion.removeEventListener('change', refresh); else motion.removeListener(refresh); document.removeEventListener('visibilitychange', refresh); }
     };
   }
   function frame(label, title, body, art = 2, questionIndex = null, lead = '') {
@@ -96,7 +105,7 @@
   function eligibility() {
     const choices = (name, label) => '<fieldset><legend>' + label + '</legend><div class="survey-choices">' + ['Ya', 'Tidak'].map(val => '<label><input required type="radio" name="' + name + '" value="' + val + '" ' + (state.eligible[name] === val ? 'checked' : '') + '>' + val + '</label>').join('') + '</div></fieldset>';
     frame('Sebelum mulai', 'Apakah survei ini sesuai untuk anda?', '<form>' + choices('married', 'Apakah saat ini status anda menikah?') + choices('ethnic', 'Apakah anda dan pasangan memiliki latar belakang etnis yang berbeda?') + choices('adult', 'Apakah usia pernikahan anda di atas 5 tahun?') + actions() + '</form>');
-    bind(f => { state.eligible = Object.fromEntries(new FormData(f)); if (Object.values(state.eligible).every(v => v === 'Ya')) consent(); else end('Terima kasih atas minat anda.', 'Survei ini ditujukan untuk peserta dewasa yang menikah dengan pasangan berlatar belakang etnis berbeda.') }, home);
+    bind(f => { state.eligible = Object.fromEntries(new FormData(f)); if (Object.values(state.eligible).every(v => v === 'Ya')) consent(); else end('Terima kasih atas minat anda.', 'Survei ini ditujukan untuk pasangan lintas etnis yang sudah menikah di atas 5 tahun.') }, home);
   }
   function consent() {
     const cards = [['Tujuan Penelitian', 'Memahami pola komunikasi pasangan lintas etnis ketika menghadapi persoalan dan cara mengkomunikasikannya.'], ['Pengalaman anda', 'Mohon untuk menjawab survei ini di tempat yang terpisah dengan pasangan anda.'], ['Nama dan Privasi', 'Dalam penelitian ini, nama lengkap anda dan pasangan digunakan untuk memasangkan jawaban. Jawaban anda akan dirahasiakan dari pasangan anda.'], ['Pilihan anda', 'Partisipasi bersifat sukarela. Anda dapat berhenti kapan saja sebelum mengirim jawaban.'], ['Tentang pratinjau ini', 'Gunakan nama rekaan. Isian hanya berada di halaman ini dan tidak dikirim. Kontak peneliti, akses data, masa simpan, dan ketentuan penarikan akan dilengkapi sebelum penelitian dibuka.']];
